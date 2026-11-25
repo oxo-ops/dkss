@@ -338,6 +338,16 @@ def priority_order_key(item):
         value.get('first_observed_on') or '9999-12-31', str(item.get('proposal_id') or ''))
 
 
+def set_priority_order(output):
+    proposals = output['recommendations']
+    ordered_indices = sorted((index for index, value in enumerate(proposals) if isinstance(value, dict)),
+                             key=lambda index: priority_order_key(proposals[index]))
+    output['priority_order_format'] = 'source_indices_v1'
+    output['priority_order_indices'] = ordered_indices
+    output['priority_order'] = [proposals[index]['proposal_id'] for index in ordered_indices
+                               if isinstance(proposals[index].get('proposal_id'), str)]
+
+
 def project_priority(analysis, sources, inspections, *, company_code, vehicle_id, as_of,
                      is_current=None, unavailable_reason=None, timing_results=None, confirmed_results=None):
     """Append assessment after the host fixed original proposal identity/revision."""
@@ -467,10 +477,5 @@ def project_priority(analysis, sources, inspections, *, company_code, vehicle_id
     output['recommendations'] = proposals
     output['priority_resolved_proposals'] = resolved_proposals
     output['priority_assessment_version'] = VERSION
-    ordered_indices = sorted((index for index,value in enumerate(proposals) if isinstance(value,dict)),
-                             key=lambda index: priority_order_key(proposals[index]))
-    output['priority_order_format'] = 'source_indices_v1'
-    output['priority_order_indices'] = ordered_indices
-    output['priority_order'] = [proposals[index]['proposal_id'] for index in ordered_indices
-                               if isinstance(proposals[index].get('proposal_id'),str)]
+    set_priority_order(output)
     return output

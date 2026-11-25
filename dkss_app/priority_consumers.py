@@ -8,7 +8,8 @@ from datetime import datetime
 import json
 from zoneinfo import ZoneInfo
 
-from vehicle_priority_projection import project_priority
+from vehicle_priority_inputs import inspection_inputs
+from vehicle_priority_projection import project_priority, set_priority_order
 
 PERIODIC_PROOF_KEY = 'priority_source_proof'
 PERIODIC_PROOF_VERSION = 'periodic-proposal-priority-sources-v1'
@@ -68,6 +69,21 @@ def bind_periodic_priority_sources(result, proof):
     return output
 
 
+def _matches_saved_inspection_defect(item, assessment, sources, current_evidence):
+    """Only reuse a computed assessment for an explicitly bound inspection defect."""
+    source_ids = assessment.get('source_ids', [])
+    if assessment.get('calculation_status') != 'computed' or len(source_ids) != 1:
+        return False
+    source_id = source_ids[0]
+    if not isinstance(current_evidence, dict) or source_id not in current_evidence:
+        return False
+    source = sources.get(source_id)
+    reference = item.get('priority_input_ref')
+    return isinstance(source, dict) and any(
+        entry['kind'] == 'inspection_defect' and entry['ref'] == reference
+        for entry in inspection_inputs(source.get('priority_provenance')))
+
+
 def project_periodic_priorities(result, vehicle, current_evidence, *, as_of=None, is_current=True):
     """Return (response, source links), preserving saved labels when unbound."""
     from .priority_projection import project_registered_priorities
@@ -89,8 +105,8 @@ def project_periodic_priorities(result, vehicle, current_evidence, *, as_of=None
             vehicle_id=vehicle.id, as_of=as_of, is_current=True,
             unavailable_reason='この保存提案には生成時の根拠証明がないため、保存された区分を無点数で表示します')
     if is_current is False:
-        # Apply exact withdrawal/resolution first, but do not turn the remaining
-        # previous result into a fresh score while a replacement is pending.
+        # Apply exact withdrawal/resolution before choosing what to show from the
+        # previous result. Unverified proposals keep their saved, unscored label.
         retained = {(item.get('proposal_id'), item.get('proposal_revision')): item
                     for item in projected.get('recommendations', []) if isinstance(item, dict)}
         held = deepcopy(identified)
@@ -106,6 +122,10 @@ def project_periodic_priorities(result, vehicle, current_evidence, *, as_of=None
                     continue
                 original = retained.get((item.get('proposal_id'), item.get('proposal_revision')), {})
                 assessment = original.get('priority_assessment') or {}
+                if _matches_saved_inspection_defect(item, assessment, sources, current_evidence):
+                    item['priority'] = assessment['label']
+                    item['priority_assessment'] = assessment
+                    continue
                 history = assessment.get('historical_confirmation_details')
                 if not isinstance(history, list):
                     # A still-active confirmation may have only current details
@@ -114,6 +134,7 @@ def project_periodic_priorities(result, vehicle, current_evidence, *, as_of=None
                     history = saved_confirmed_priority_history(item, sources, vehicle)
                 if history:
                     item['priority_assessment']['historical_confirmation_details'] = deepcopy(history)
+            set_priority_order(preserved)
         if 'priority_resolved_proposals' in projected:
             preserved['priority_resolved_proposals'] = projected['priority_resolved_proposals']
         projected = preserved
