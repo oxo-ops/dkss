@@ -610,7 +610,7 @@
         }
         summary.append(when);
         if (priorityPresentation) summary.append(priorityPresentation.details(document, item, sources, window.location.origin));
-        const original = content.querySelector(".ka-reference-source-links a");
+        const original = content.querySelector(".ka-reference-record-links a");
         if (original) {
             const link = original.cloneNode(true);
             link.textContent = "元の点検・整備記録を開く ↗";
@@ -851,7 +851,7 @@
 
                 const cell = node("td");
                 const detail = node("div", "ka-reference-detail");
-                const recordLinks = node("div", "ka-reference-source-links");
+                const recordLinks = node("div", "ka-reference-source-links ka-reference-record-links");
                 const knowledgeLinks = node("div", "ka-reference-source-links");
                 const knowledgeIds = new Set(item.knowledge_ids || []);
                 const reason = node("div", "ka-reference-reason");
@@ -931,6 +931,11 @@
                                 "ka-reference-note",
                                 "この保存結果には知識の詳細が含まれていません。"
                             ));
+                        }
+                        const originalPdfPath = /^\/vehicle\/knowledge-documents\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/source$/;
+                        if (originalPdfPath.test(url.pathname) && !url.search && !url.hash) {
+                            link.textContent = "この版の原本PDFを開く";
+                            knowledge.append(link);
                         }
                         knowledgeLinks.append(
                             node(
