@@ -21,6 +21,15 @@
 {% set vehicle_return_year = request.args.get('vehicle_return_year') or year %}
 {% set vehicle_return_month = request.args.get('vehicle_return_month') or month %}
 {% set vehicle_return_day = request.args.get('vehicle_return_day') or active_day %}
+{% macro vehicle_other_defect_anchor(entry) -%}
+{% set defect_no = entry.get('defect', {}).get('defect_no') %}
+{%- if defect_no is not none and defect_no != '' -%}
+#vehicle-flow-defect-{{ entry.get('result_id') }}-{{ defect_no }}
+{%- else -%}
+#vehicle-inspection-record
+{%- endif -%}
+{%- endmacro %}
+
 
 {% if vehicle_compact_ready %}<div class="vehicle-workspace-top">{% endif %}
 <div class="page-header{{ ' vehicle-workspace-header' if vehicle_compact_ready else '' }}">
@@ -300,13 +309,13 @@
 </section>
 {% endif %}
 
-<div class="card{{ ' vehicle-record-container' if vehicle_response_ready else '' }}">
     {% set vehicle_record_collapsible =
         selected_vehicle
         and active_result
         and checklist.get("fixed_template_code") == "daily_inspection_truck_trailer"
         and active_result.status in ["承認待ち", "承認済み", "点検完了"]
     %}
+<div class="card{{ ' vehicle-record-container' if vehicle_response_ready else '' }}"{% if vehicle_compact_ready and not vehicle_record_collapsible %} id="vehicle-inspection-record"{% endif %}>
     {% if vehicle_record_collapsible %}
     <details id="vehicle-inspection-record" class="vehicle-history-details" open>
         <summary class="vehicle-history-summary">
@@ -316,6 +325,17 @@
                 <span class="vehicle-record-close">− 閉じる</span>
             </span>
         </summary>
+    {% endif %}
+    {% if active_legacy_inspection_defects %}
+    <div class="vehicle-save-feedback" role="status">
+        <strong>不具合番号が未登録の未解消項目が {{ active_legacy_inspection_defects|length }} 件あります。</strong>
+        <ul>
+        {% for legacy_defect in active_legacy_inspection_defects %}
+            <li>{{ legacy_defect.get("reported_answer", {}).get("content") or "項目名を特定できない旧回答" }}：×（当時の回答）</li>
+        {% endfor %}
+        </ul>
+        <p>整備欄に移動せず、元の点検内容を確認してください。</p>
+    </div>
     {% endif %}
     <h3>
         {% if checklist.display_type == "month" %}
@@ -1082,8 +1102,8 @@
                 {{ reported_answer.get("content") or "" }}
             </div>
 
-            <a class="btn btn-outline js-vehicle-flow-link" href="{{ entry.get('link').split('#')[0] }}&amp;{{ {'vehicle_return_year': vehicle_return_year, 'vehicle_return_month': vehicle_return_month, 'vehicle_return_day': vehicle_return_day}|urlencode }}#vehicle-flow-defect-{{ entry.get('result_id') }}-{{ defect.get('defect_no') }}">
-                {{ entry.get("inspection_date") }}の不具合対応へ
+            <a class="btn btn-outline js-vehicle-flow-link" href="{{ entry.get('link').split('#')[0] }}&amp;{{ {'vehicle_return_year': vehicle_return_year, 'vehicle_return_month': vehicle_return_month, 'vehicle_return_day': vehicle_return_day}|urlencode }}{{ vehicle_other_defect_anchor(entry) }}">
+                {{ entry.get("inspection_date") }}{% if defect.get("defect_no") is not none and defect.get("defect_no") != "" %}の不具合対応へ{% else %}の点検記録を確認（不具合番号未登録）{% endif %}
             </a>
         </div>
         {% endfor %}
@@ -1093,7 +1113,7 @@
 
 {% if selected_vehicle and active_result and checklist.get("fixed_template_code") == "daily_inspection_truck_trailer" %}
 {% set judgment = active_result.get("operation_judgment", {}) %}
-{% set flow = namespace(repair=0, recheck=0, repair_link='', recheck_link='') %}
+{% set flow = namespace(repair=active_legacy_inspection_defects|length, recheck=0, repair_link='#vehicle-inspection-record' if active_legacy_inspection_defects else '', recheck_link='') %}
 {% for defect in judgment.get("defects", []) %}
     {% set target_link = '#vehicle-flow-defect-' ~ active_result.index ~ '-' ~ defect.get('defect_no') %}
     {% if defect.get("status") == "再確認待ち" %}
@@ -1107,7 +1127,7 @@
 {% for entry in other_vehicle_inspection_defects %}
     {% set defect = entry.get("defect", {}) %}
     {% set return_query = {'vehicle_return_year': vehicle_return_year, 'vehicle_return_month': vehicle_return_month, 'vehicle_return_day': vehicle_return_day}|urlencode %}
-    {% set target_link = entry.get('link').split('#')[0] ~ '&' ~ return_query ~ '#vehicle-flow-defect-' ~ entry.get('result_id') ~ '-' ~ defect.get('defect_no') %}
+    {% set target_link = entry.get('link').split('#')[0] ~ '&' ~ return_query ~ vehicle_other_defect_anchor(entry) %}
     {% if defect.get("status") == "再確認待ち" %}
         {% set flow.recheck = flow.recheck + 1 %}
         {% if not flow.recheck_link %}{% set flow.recheck_link = target_link %}{% endif %}
@@ -1118,6 +1138,9 @@
 {% endfor %}
 {% set point_done = active_result.status in ['承認待ち', '承認済み', '点検完了'] %}
 {% set decision = judgment.get('status') or '未判定' %}
+{% set today_parts = vehicle_today.label.split('/') if vehicle_today else [] %}
+{% set past_saved_go = decision == "運行可" and judgment.get("judged_at") and today_parts|length == 3
+    and (year|int, month|int, active_day|int) < (today_parts[0]|int, today_parts[1]|int, today_parts[2]|int) %}
 
 {% if request.args.get('vehicle_saved') == 'complete' and point_done %}
 <p id="vehicle-flow-completed" class="vehicle-save-feedback" role="status" tabindex="-1">
@@ -1174,7 +1197,7 @@
         <span class="vehicle-process-number" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3" /><path d="M5 21v-3a7 7 0 0 1 14 0v3" /></svg></span>
         <span class="vehicle-process-label">
             <strong>運行判断</strong>
-            <small>{{ "判断保留" if decision == "判定保留" else decision }}</small>
+            <small>{% if past_saved_go %}過去日の運行可（現在無効）{% else %}{{ "判断保留" if decision == "判定保留" else decision }}{% endif %}</small>
         </span>
     </button>
 </nav>
@@ -1212,9 +1235,9 @@
             <li>
                 <a
                     class="js-vehicle-flow-link vehicle-issue-link"
-                    href="{{ entry.get('link').split('#')[0] }}&amp;{{ return_query }}#vehicle-flow-defect-{{ entry.get('result_id') }}-{{ defect.get('defect_no') }}"
+                    href="{{ entry.get('link').split('#')[0] }}&amp;{{ return_query }}{{ vehicle_other_defect_anchor(entry) }}"
                 >
-                    <small>{{ entry.get("inspection_date") }}の点検 · No.{{ defect.get("item_no")|int + 1 }}</small>
+                    <small>{{ entry.get("inspection_date") }}の点検{% if defect.get("defect_no") is none or defect.get("defect_no") == "" %}（不具合番号未登録）{% endif %} · No.{{ defect.get("item_no")|int + 1 }}</small>
                     <strong>{{ defect.get("reported_answer", {}).get("content") or "不具合" }}</strong>
                     <span class="vehicle-issue-status">
                         {{ "整備待ち" if defect.get("status") == "対応待ち" else defect.get("status") or "整備待ち" }}
@@ -1224,6 +1247,9 @@
             {% endfor %}
         </ul>
 
+        {% if active_legacy_inspection_defects %}
+        <p><a href="#vehicle-inspection-record">不具合番号未登録の項目を点検記録で確認</a></p>
+        {% endif %}
         {% if not flow.repair and not flow.recheck %}
         <p class="vehicle-issue-empty">未解消の不具合はありません。</p>
         {% endif %}
@@ -1511,8 +1537,8 @@
                 {% set return_query = {'vehicle_return_year': vehicle_return_year, 'vehicle_return_month': vehicle_return_month, 'vehicle_return_day': vehicle_return_day}|urlencode %}
                 <li>
                     <a class="js-vehicle-flow-link"
-                        href="{{ entry.get('link').split('#')[0] }}&amp;{{ return_query }}#vehicle-flow-defect-{{ entry.get('result_id') }}-{{ defect.get('defect_no') }}">
-                        <small>{{ entry.get("inspection_date") }}の点検</small>
+                        href="{{ entry.get('link').split('#')[0] }}&amp;{{ return_query }}{{ vehicle_other_defect_anchor(entry) }}">
+                        <small>{{ entry.get("inspection_date") }}の点検{% if defect.get("defect_no") is none or defect.get("defect_no") == "" %}（不具合番号未登録）{% endif %}</small>
                         <strong>{{ defect.get("reported_answer", {}).get("content") or "不具合" }}</strong>
                         <span class="vehicle-issue-status">{{ "整備待ち" if defect.get("status") == "対応待ち" else defect.get("status") or "整備待ち" }}</span>
                     </a>
@@ -1520,6 +1546,9 @@
                 {% endfor %}
             </ul>
 
+            {% if active_legacy_inspection_defects %}
+            <p><a href="#vehicle-inspection-record">不具合番号未登録の項目を点検記録で確認</a></p>
+            {% endif %}
             {% if not flow.repair and not flow.recheck %}
             <p>未解消の不具合はありません。</p>
             {% endif %}
@@ -1599,7 +1628,12 @@
     {% if judgment_saved %}
     <div class="vehicle-judgment-heading js-vehicle-judgment-completed vehicle-judgment-result" role="status">
         <p class="vehicle-judgment-result-label">運行可否の判断結果</p>
+        {% if past_saved_go %}
+        <p class="vehicle-judgment-result-value">過去日の判断：運行可</p>
+        <p class="help-text">この判断は現在の運行には使えません。今日の点検で運行可否を確認してください。</p>
+        {% else %}
         <p class="vehicle-judgment-result-value">{{ "判断保留" if judgment.get("status") == "判定保留" else judgment.get("status") }}</p>
+        {% endif %}
         {% if judgment.get("reason") %}
         <p>補足・判断理由</p>
         <div>
@@ -1987,7 +2021,7 @@
         <div class="checklist-history-list">
         {% if judgment.get("judged_at") %}
         <div class="checklist-history-item">
-            <strong>現在の運行判断</strong>
+            <strong>{{ "過去日の運行判断" if past_saved_go else "現在の運行判断" }}</strong>
             <div>判断者：{{ judgment.get("judged_by") or judgment.get("judged_by_username") or "-" }}</div>
             <div>判断日時：{{ (judgment.get("judged_at") or "-")[:16] }}</div>
         </div>

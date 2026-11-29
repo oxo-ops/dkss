@@ -3483,17 +3483,17 @@ def vehicle_checklist_results(index):
         }
 
     other_vehicle_inspection_defects = []
+    active_legacy_inspection_defects = []
 
     if checklist.get("fixed_template_code") == "daily_inspection_truck_trailer":
-        other_vehicle_inspection_defects = [
-            entry
-            for entry in get_vehicle_open_inspection_defects(
-                checklist_record.company_code,
-                vehicle_record_id
-            )
-            if not active_result
-            or entry["result_id"] != active_result["id"]
-        ]
+        for entry in get_vehicle_open_inspection_defects(
+            checklist_record.company_code,
+            vehicle_record_id,
+        ):
+            if not active_result or entry["result_id"] != active_result["id"]:
+                other_vehicle_inspection_defects.append(entry)
+            elif entry["defect"].get("legacy_unregistered"):
+                active_legacy_inspection_defects.append(entry["defect"])
 
     vehicle_response_notify_names = []
     if active_result and checklist.get("fixed_template_code") == "daily_inspection_truck_trailer":
@@ -3571,6 +3571,7 @@ def vehicle_checklist_results(index):
         active_result=active_result,
         checklist_events=checklist_events,
         other_vehicle_inspection_defects=other_vehicle_inspection_defects,
+        active_legacy_inspection_defects=active_legacy_inspection_defects,
         vehicle_today=vehicle_today,
         vehicle_operation_basis=(
             get_vehicle_operation_basis(
@@ -6677,6 +6678,7 @@ def get_vehicle_open_inspection_defects(company_code, vehicle_record_id, include
                     "item_no": item_no,
                     "status": "対応待ち",
                     "reported_answer": dict(answer),
+                    "legacy_unregistered": True,
                 })
 
         for defect in defects:
