@@ -94,9 +94,10 @@
             or vehicle_return_month|int != month|int
             or vehicle_return_day|int != active_day|int
         ) %}
+        {% set return_to_record = session.get("role") == "user" %}
         <a class="btn btn-back vehicle-workspace-back"
-            href="{{ request.path }}?{{ {'vehicle_record_id': vehicle_record_id, 'year': vehicle_return_year, 'month': vehicle_return_month, 'active_day': vehicle_return_day}|urlencode }}#vehicle-flow-judgment">
-            ← {{ vehicle_return_month|int }}/{{ vehicle_return_day|int }}の運行判断に戻る
+            href="{{ request.path }}?{{ {'vehicle_record_id': vehicle_record_id, 'year': vehicle_return_year, 'month': vehicle_return_month, 'active_day': vehicle_return_day}|urlencode }}{{ "" if return_to_record else "#vehicle-flow-judgment" }}">
+            ← {{ vehicle_return_month|int }}/{{ vehicle_return_day|int }}の{{ "点検記録" if return_to_record else "運行判断" }}に戻る
         </a>
         {% endif %}
 
