@@ -2962,6 +2962,21 @@ def vehicle_checklists():
 
 
 
+def _vehicle_approval_slots(checklist):
+    return [
+        {
+            "label": item.get("approval_label", ""),
+            "allow_general": item.get("approval_allow_general", False),
+            "candidate_usernames": [],
+            "approved_by": "",
+            "approved_by_username": "",
+            "approved_date": "",
+        }
+        for item in checklist.get("items", [])
+        if item.get("item_type") == "approval"
+    ]
+
+
 def vehicle_checklist_results(index):
     checklist_record = _dkss_models.Checklist.query.filter_by(
         id=index,
@@ -3215,6 +3230,32 @@ def vehicle_checklist_results(index):
                 continue
 
         if result_record.status == "承認待ち":
+            snapshot = result["checklist_snapshot"]
+            items = snapshot.get("items")
+            if (
+                result_record.approvals_json is None
+                and not result_record.approved_by
+                and not result_record.approved_by_username
+                and not result_record.approved_by_user_id
+                and not result_record.approved_by_identity
+                and not result_record.approved_date
+                and checklist.get("fixed_template_code") != "daily_inspection_truck_trailer"
+                and snapshot.get("fixed_template_code") != "daily_inspection_truck_trailer"
+                and isinstance(items, list)
+                and all(isinstance(item, dict) and item.get("item_type")
+                        and item.get("fixed_template_code") != "daily_inspection_truck_trailer"
+                        for item in items)
+                and all(isinstance(item.get("approval_allow_general", False), bool)
+                        for item in items if item["item_type"] == "approval")
+                and not _dkss_models.ChecklistEvent.query.filter_by(
+                    company_code=result_record.company_code,
+                    result_type="vehicle",
+                    result_id=result_record.id,
+                ).filter(
+                    _dkss_models.ChecklistEvent.event_type.in_(("承認", "差し戻し"))
+                ).first()
+            ):
+                result["approvals"] = _vehicle_approval_slots(snapshot)
             result["approval_version"] = checklist_result_edit_version(result_record, "vehicle")
 
         results.append(result)
@@ -4693,21 +4734,7 @@ def approve_vehicle_checklist_result(result_index, approval_index):
                     checklist_record
                 )
 
-        for item in approval_checklist.get("items", []):
-            if item.get("item_type") != "approval":
-                continue
-
-            approvals.append({
-                "label": item.get("approval_label", ""),
-                "allow_general": item.get(
-                    "approval_allow_general",
-                    False
-                ),
-                "candidate_usernames": [],
-                "approved_by": "",
-                "approved_by_username": "",
-                "approved_date": "",
-            })
+        approvals = _vehicle_approval_slots(approval_checklist)
 
     if approval_index < 0 or approval_index >= len(approvals):
         return _dkss_common.redirect("/vehicle/checklists")

@@ -2171,6 +2171,59 @@ def carry_inspection_repair_to_maintenance(result_record, defect_no, previous_de
 
 
 
+def request_rejudgment_after_clear(result_record, judgment, vehicle_name, result_url, timestamp):
+    from .notifications import get_notification_workflow_state
+    from .safety_identity import recipient
+
+    requested = judgment.get("requested_usernames")
+    if not isinstance(requested, list) or not requested:
+        return
+
+    events = _dkss_models.ChecklistEvent.query.filter_by(
+        company_code=result_record.company_code, result_type="vehicle",
+        result_id=result_record.id,
+    ).filter(
+        _dkss_models.ChecklistEvent.event_type.in_(("運行判断", "差し戻し"))
+    ).order_by(_dkss_models.ChecklistEvent.id.desc())
+    for event in events:
+        if event.event_type == "差し戻し":
+            return
+        saved = _dkss_serialization.safe_json_dict(event.detail_json).get("judgment")
+        if isinstance(saved, dict) and saved.get("status") in ("運行可", "運行不可", "判定保留"):
+            break
+    else:
+        return
+
+    context = _dkss_notifications_delivery.build_notification_workflow_context(
+        result_record, "vehicle", "operation_judgment"
+    )
+    for username in sorted({name for name in requested if isinstance(name, str) and name}):
+        manager = recipient(result_record, username, role="admin")
+        if not manager:
+            continue
+        existing = _dkss_models.Notification.query.filter_by(
+            company_code=result_record.company_code, owner_identity=manager.account_identity,
+            target_username=username, deleted_at=None,
+        ).filter(_dkss_models.Notification.workflow_context_json.notin_(["", "{}"]))
+        for notice in existing:
+            workflow = _dkss_serialization.safe_json_dict(notice.workflow_context_json)
+            if (workflow.get("result_type") == "vehicle" and workflow.get("result_id") == result_record.id
+                    and (workflow.get("action") == "operation_judgment"
+                         or (workflow.get("action") == "approval" and workflow.get("approval_index") == 0))
+                    and get_notification_workflow_state(notice)["requires_action"]):
+                break
+        else:
+            _dkss_common.db.session.add(_dkss_models.Notification(
+                company_code=result_record.company_code, target_username=username,
+                owner_identity=manager.account_identity,
+                target_user=(manager.last_name or "") + (manager.first_name or ""),
+                title="運行可否の再判定依頼：" + vehicle_name,
+                message="再確認で異常なしが記録されました。点検結果を確認し、運行可否を再判定してください。",
+                link=result_url + "#vehicle-flow-judgment", created_at=timestamp,
+                workflow_context_json=_dkss_common.json.dumps(context),
+            ))
+
+
 def persist_vehicle_inspection_repair(result_record, company_code, current_user, previous_json, judgment, next_status, repair, previous_defect, defect, previous, is_recheck):
     updated = _dkss_models.VehicleChecklistResult.query.filter_by(
         id=result_record.id,
@@ -2222,6 +2275,8 @@ def persist_vehicle_inspection_repair(result_record, company_code, current_user,
                     ).all()
                 )
 
+        if next_status == "再確認待ち":
+            target_usernames.clear()
         if result_record.checked_by_username:
             target_usernames.add(result_record.checked_by_username)
 
@@ -2310,6 +2365,13 @@ def persist_vehicle_inspection_repair(result_record, company_code, current_user,
             )
             _dkss_common.db.session.add(notification)
             notification_targets.append((target_user, notification))
+
+        if (is_recheck and next_status == "解消" and judgment.get("status") == "未判定"
+                and all(item.get("status") == "解消" for item in judgment["defects"])):
+            request_rejudgment_after_clear(
+                result_record, judgment, vehicle_name, notification_link.partition("#")[0],
+                repair["notification_created_at"],
+            )
 
     return notification_targets
 

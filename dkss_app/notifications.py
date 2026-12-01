@@ -1,4 +1,5 @@
 """Notifications responsibilities; routes are registered by the application factory."""
+from . import safety_identity as _person_identity
 from .account_identity import notification_owner_clause, owns_notification
 from .notification_priority import related_notification_priority
 from .demo_label_display import notification_text as _demo_notification_text
@@ -234,7 +235,7 @@ def get_recheck_notification_state(notification):
     current_status = defect.get("status")
     if event == "再確認待ち":
         if current_status == "再確認待ち":
-            return state("pending", "再確認待ち", True)
+            return state("pending", "再確認待ち", notification.target_username == result_record.checked_by_username)
         if current_status in ("対応待ち", "解消"):
             return state("completed", "再確認済み")
 
@@ -321,7 +322,7 @@ def get_notification_workflow_state(notification):
         _dkss_models.ChecklistEvent.result_id == result_id,
         _dkss_models.ChecklistEvent.id > event_id,
         _dkss_models.ChecklistEvent.event_type.in_(
-            ["承認", "差し戻し", "運行判断"]
+            ["承認", "差し戻し", "運行判断", "運行管理者設定"]
         )
     ).order_by(
         _dkss_models.ChecklistEvent.id.asc()
@@ -366,6 +367,23 @@ def get_notification_workflow_state(notification):
         )
 
         if judgment.get("status") == "判定保留":
+            requested = judgment.get("requested_usernames")
+            if not isinstance(requested, list) or not requested:
+                return state("pending", "再判断待ち", True)
+            if (notification.target_username not in requested
+                    and any(event.event_type == "運行管理者設定" for event in events)
+                    and any(_person_identity.recipient(result_record, name, role="admin")
+                            for name in requested if isinstance(name, str))):
+                return state("closed", "担当変更により終了")
+            # A dedicated Karte request takes precedence for the same ticket and owner.
+            for request in _dkss_models.Notification.query.filter_by(
+                company_code=notification.company_code, owner_identity=notification.owner_identity,
+                target_username=notification.target_username, deleted_at=None,
+            ).filter(_dkss_models.Notification.title.startswith("運行可否の再判定依頼：")).all():
+                ctx = _dkss_serialization.safe_json_dict(request.workflow_context_json)
+                if (ctx.get("action") == "operation_judgment" and ctx.get("result_id") == result_id
+                        and get_operation_judgment_notification_state(request, ctx)["requires_action"]):
+                    return state("completed", "再判定を別途依頼済み")
             return state("pending", "再判断待ち", True)
 
     approval = approvals[approval_index]
