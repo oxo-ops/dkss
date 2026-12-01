@@ -23,6 +23,7 @@
 </div>
 <div class="card">
 <h3>利用登録申請</h3>
+{% if request.args.get('review_pending') == '1' %}<p role="status">一覧の更新で未処理の申請が前のページに移ったため、1ページ目に戻りました。未処理の申請を再確認してください。</p>{% endif %}
 {% if is_itc %}<p>初回管理者は、導入時に確認した顧客責任者の申請だけを承認してください。氏名やURL所持だけで判断せず、契約時の連絡先への電話など別経路で確認します。ITCは利用者のパスワードを入力・閲覧しません。</p><p>初回管理者の承認後は会社側で利用者承認・管理者追加を行います。</p>
 {% else %}<p>所属と本人を確認してから承認してください。「管理者」はこの会社の利用者承認とマスタ管理を行えます。複数人を管理者にできます。</p>{% endif %}
 {% for item in applications %}
@@ -38,7 +39,9 @@
 <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reject"><input type="hidden" name="application_id" value="{{ item.id }}"><button type="submit" class="btn">申請を却下</button></form>
 {% endif %}</section>
 {% else %}<p>申請はありません。</p>{% endfor %}
-{% if pagination %}<nav aria-label="申請一覧のページ">{% if pagination.has_prev %}<a href="?page={{ pagination.prev_num }}">前の50件</a>{% endif %} {{ pagination.page }} / {{ pagination.pages or 1 }} {% if pagination.has_next %}<a href="?page={{ pagination.next_num }}">次の50件</a>{% endif %}</nav>{% endif %}
+{% set pending_ids = applications | selectattr('status', 'equalto', 'pending') | map(attribute='id') | list %}
+{% set last_pending = pending_ids | last | default(request.args.get('after_pending', 0) | int) %}
+{% if pagination %}<nav aria-label="申請一覧のページ">{% if pagination.has_prev %}<a href="?page={{ pagination.prev_num }}">前の50件</a>{% endif %} {{ pagination.page }} / {{ pagination.pages or 1 }} {% if pagination.has_next %}<a href="?page={{ pagination.next_num }}&amp;after_pending={{ last_pending }}">次の50件</a>{% endif %}</nav>{% endif %}
 <p>未処理申請を古い順に優先表示しています。承認・却下は再実行しても重複してアカウントを作成しません。</p>
 </div>
 {% endblock %}
