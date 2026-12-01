@@ -447,7 +447,7 @@ def register_inspection_alerts(app, db, Plan, PlanEvent, Execution, Record, Vehi
                         and expiry and month(plan.period_key) and expiry.isoformat()[:7] > plan.period_key)
                     if certificate_exempt and key in previously_ended and key not in previously_open:
                         continue
-                    sent = Delivery.query.filter_by(company_code=code, plan_id=plan.id, revision=rev, phase=phase_key, target_username=user.username).all()
+                    sent = [] if not prior_receipts else Delivery.query.filter_by(company_code=code, plan_id=plan.id, revision=rev, phase=phase_key, target_username=user.username).all()
                     if any(d.bucket == bucket or (iso_date(d.sent_day) and (today - iso_date(d.sent_day)).days < 7) for d in sent):
                         continue
                     groups.setdefault((vehicle.office, user.username, plan.planned_month), []).append((plan, vehicle, user, rev, phase_key, bucket, label))
@@ -470,7 +470,7 @@ def register_inspection_alerts(app, db, Plan, PlanEvent, Execution, Record, Vehi
                     db.session.add(notification)
                     db.session.flush([notification])
                     for p, _, _, rev, phase_key, bucket, _ in batch:
-                        for old in Delivery.query.filter_by(company_code=code, plan_id=p.id, target_username=username, ended_status=None).all():
+                        for old in (Delivery.query.filter_by(company_code=code, plan_id=p.id, target_username=username, ended_status=None).all() if prior_receipts else ()):
                             old.ended_status = 'closed'
                         db.session.add(Delivery(company_code=code, plan_id=p.id, notification_id=notification.id,
                             target_username=username, office=office, revision=rev, phase=phase_key, bucket=bucket, sent_day=today.isoformat()))
