@@ -57,6 +57,9 @@
     >
 
     <label>利用状態</label>
+    {% if mode == "edit" and company.active and company.company_code.upper() == "ITC" %}
+    <p>有効（ITC組織は利用停止できません）</p>
+    {% else %}
     <select name="active">
         <option value="1" {% if not company or company.active %}selected{% endif %}>
             有効
@@ -65,6 +68,7 @@
             利用停止
         </option>
     </select>
+    {% endif %}
 
     <button type="submit" class="btn">
         {% if mode == "edit" %}

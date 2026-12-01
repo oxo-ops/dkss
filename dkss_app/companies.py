@@ -275,7 +275,8 @@ def itc_edit_company(index):
 
         company.company_name = company_name
         company.vehicle_limit = vehicle_limit
-        company.active = _dkss_common.request.form.get("active") == "1"
+        if not (company.active and company.company_code.upper() == "ITC"):
+            company.active = _dkss_common.request.form.get("active") == "1"
 
         _dkss_audit.add_audit_log(
             action="company_updated",

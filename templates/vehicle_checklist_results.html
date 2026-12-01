@@ -1825,6 +1825,9 @@
                     判断者：{{ prior_judgment.get("judged_by")
                         or prior_judgment.get("judged_by_username") or "-" }}
                 </div>
+                {% if prior_judgment.get("judged_at") %}
+                <div>変更前の判断日時：{{ prior_judgment.get("judged_at")[:16] }}</div>
+                {% endif %}
                 {% if prior_judgment.get("authority_role") %}
                 <div>判断者の立場：{{ prior_judgment.get("authority_role") }}</div>
                 {% endif %}
@@ -1897,6 +1900,9 @@
                     →
                     {{ saved_judgment.get("status") or "未判定" }}
                 </div>
+                {% if saved_judgment.get("judged_at") %}
+                <div>判断日時：{{ saved_judgment.get("judged_at")[:16] }}</div>
+                {% endif %}
                 {% if saved_judgment.get("authority_role") %}
                 <div>
                     判断者の立場：

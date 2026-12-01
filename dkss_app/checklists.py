@@ -5479,6 +5479,37 @@ def export_vehicle_checklist_result_excel(result_index):
         for record in result_records
     ]
 
+    unmatched = []
+    if excel_display_mode == "month":
+        def check_keys(definition):
+            return [(i.get("category", ""), i.get("content", ""))
+                    for i in definition.get("items", []) if i.get("item_type") == "check"]
+
+        report_keys = check_keys(checklist)
+        for record in period_results:
+            saved_keys = check_keys(record.get("checklist_snapshot") or {})
+            same_layout = bool(saved_keys) and saved_keys == report_keys
+            mapped = []
+            for answer in record.get("answers", []):
+                number = str(answer.get("item_no", ""))
+                key = (answer.get("category", ""), answer.get("content", ""))
+                if number.isascii() and number.isdecimal() and len(number) < 8:
+                    index = int(number)
+                    source = saved_keys[index] if index < len(saved_keys) else None
+                    if source is not None and (key == ("", "") or key == source):
+                        if same_layout:
+                            mapped.append(answer)
+                            continue
+                        key = source
+                    else:
+                        key = None
+                if key and key[1] and saved_keys.count(key) == report_keys.count(key) == 1:
+                    mapped.append({**answer, "item_no": report_keys.index(key)})
+                else:
+                    unmatched.append((record.get("month"), record.get("id"),
+                                      answer.get("content", ""), answer.get("value", "")))
+            record["answers"] = mapped
+
     excel_sections = []
 
     if excel_display_mode == "day":
@@ -6562,6 +6593,12 @@ def export_vehicle_checklist_result_excel(result_index):
         print_sheet.page_margins.bottom = 0.25
         print_sheet.page_margins.header = 0.2
         print_sheet.page_margins.footer = 0.2
+
+    if unmatched:
+        review = workbook.create_sheet("項目対応未確認")
+        review.append(("月", "結果ID", "保存項目", "保存回答"))
+        for entry in unmatched:
+            review.append(entry)
 
     _dkss_http.sanitize_excel_formulas(workbook)
     workbook.save(output)
