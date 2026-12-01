@@ -6234,14 +6234,19 @@ def export_vehicle_checklist_result_excel(result_index):
 
                     column = year_offset + 2
 
+                stamp_name = approval.get("approved_by") or approval.get("approved_by_username")
+                if (
+                    excel_display_mode == "day"
+                    and excel_checklist.get("fixed_template_code") == "daily_inspection_truck_trailer"
+                    and approval_item.get("item_type") == "approval"
+                    and approval_item.get("item_code") == "footer_30"
+                ):
+                    stamp_name = stamp_name[:1]
+
                 sheet.cell(
                     row=approval_row,
                     column=column,
-                    value=(
-                        approval.get("approved_by")
-                        or approval.get("approved_by_username")
-                        or ""
-                    )
+                    value=stamp_name
                 ).alignment = _dkss_common.Alignment(
                     horizontal="center",
                     vertical="center",

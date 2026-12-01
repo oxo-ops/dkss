@@ -204,10 +204,10 @@ def register_inspection_alerts(app, db, Plan, PlanEvent, Execution, Record, Vehi
             if lookups is not None:
                 lookups[cache_key] = days
             return days
-        records = Record.query.filter_by(company_code=plan.company_code, vehicle_record_id=plan.vehicle_record_id).filter(Record.inspection_type.in_(kind_values(kind)))
+        records = None if lookups is not None and (Record, key) in lookups else Record.query.filter_by(company_code=plan.company_code, vehicle_record_id=plan.vehicle_record_id).filter(Record.inspection_type.in_(kind_values(kind)))
         if any(match(day) for day in dates(Record, records, identities.record_kind, lambda r: r.inspection_date)):
             return True
-        executions = Execution.query.filter_by(company_code=plan.company_code, vehicle_record_id=plan.vehicle_record_id).filter(Execution.kind.in_(kind_values(kind)))
+        executions = None if lookups is not None and (Execution, key) in lookups else Execution.query.filter_by(company_code=plan.company_code, vehicle_record_id=plan.vehicle_record_id).filter(Execution.kind.in_(kind_values(kind)))
         return any(match(day) for day in dates(Execution, executions, identities.execution_kind, lambda e: e.performed_date))
 
     def certificate_updated(plan, vehicle):
