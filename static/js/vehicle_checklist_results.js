@@ -3711,8 +3711,33 @@ async function loadSavedReminderNotifyUsers() {
 }
 
 
-    async function saveReminderUsers() {
-        if (!reminderUrl) {
+    let reminderSaving = false;
+    let reminderStateUnknown = false;
+    let reminderSaveFeedback;
+
+    function showReminderSaveFeedback(message) {
+        if (!reminderSelected || !reminderSearch) return;
+        if (!reminderSaveFeedback) {
+            reminderSaveFeedback = document.createElement("p");
+            reminderSaveFeedback.className = "help-text";
+            reminderSaveFeedback.setAttribute("role", "status");
+            reminderSelected.insertAdjacentElement("afterend", reminderSaveFeedback);
+        }
+        reminderSaveFeedback.textContent = message;
+    }
+
+    function setReminderSaveState() {
+        if (reminderSearch) {
+            reminderSearch.disabled = reminderSaving || reminderStateUnknown;
+        }
+        if (reminderSelected) {
+            reminderSelected.setAttribute("aria-busy", String(reminderSaving));
+        }
+        renderReminderUsers();
+    }
+
+    async function saveReminderUsers(nextUsers) {
+        if (!reminderUrl || reminderSaving || reminderStateUnknown) {
             return;
         }
 
@@ -3737,7 +3762,7 @@ async function loadSavedReminderNotifyUsers() {
                 : ""
         );
 
-        reminderUsers.forEach(
+        nextUsers.forEach(
             function (name, username) {
                 formData.append(
                     "reminder_notify_users",
@@ -3746,6 +3771,8 @@ async function loadSavedReminderNotifyUsers() {
             }
         );
 
+        reminderSaving = true;
+        setReminderSaveState();
         try {
             const response =
                 await fetch(
@@ -3769,16 +3796,10 @@ async function loadSavedReminderNotifyUsers() {
                     const data =
                         await response.json();
 
-                    clearCommonErrors();
-
-                    (data.errors || []).forEach(
-                        function (error) {
-                            showCommonError(
-                                error.message,
-                                error.field || ""
-                            );
-                        }
-                    );
+                    const messages = (data.errors || [])
+                        .map(error => error.message)
+                        .filter(Boolean);
+                    showReminderSaveFeedback(messages.join(" ") || "点検未実施通知先を保存できませんでした。");
 
                     return;
                 }
@@ -3787,15 +3808,26 @@ async function loadSavedReminderNotifyUsers() {
                     "HTTP " + response.status
                 );
             }
+            const result = await response.json();
+            if (result.ok !== true) {
+                throw new Error("Invalid reminder save response");
+            }
+            reminderUsers.clear();
+            nextUsers.forEach((name, username) => reminderUsers.set(username, name));
+            showReminderSaveFeedback("");
         } catch (error) {
+            reminderStateUnknown = true;
             console.error(
                 "点検忘れ通知先の保存に失敗しました。",
                 error
             );
 
-            showCommonError(
-                "点検忘れ通知先を保存できませんでした。通信状態を確認して、もう一度操作してください。"
+            showReminderSaveFeedback(
+                "点検未実施通知先の保存結果を確認できません。画面を再読み込みして、保存済みの通知先を確認してください。"
             );
+        } finally {
+            reminderSaving = false;
+            setReminderSaveState();
         }
     }
 
@@ -3829,6 +3861,7 @@ async function loadSavedReminderNotifyUsers() {
                     );
 
                 remove.type = "button";
+                remove.disabled = reminderSaving || reminderStateUnknown;
 
                 remove.className =
                     "tag-remove-btn reminder-tag-remove-btn";
@@ -3861,16 +3894,13 @@ async function loadSavedReminderNotifyUsers() {
                             ".reminder-tag-remove-btn"
                         );
 
-                    if (!button) {
+                    if (!button || reminderSaving || reminderStateUnknown) {
                         return;
                     }
 
-                    reminderUsers.delete(
-                        button.dataset.username
-                    );
-
-                    renderReminderUsers();
-                    saveReminderUsers();
+                    const nextUsers = new Map(reminderUsers);
+                    nextUsers.delete(button.dataset.username);
+                    saveReminderUsers(nextUsers);
                 }
             );
     }
@@ -3986,6 +4016,8 @@ async function loadSavedReminderNotifyUsers() {
                                                 selectedUser
                                             ) {
                                                 if (
+                                                    reminderSaving ||
+                                                    reminderStateUnknown ||
                                                     reminderUsers.has(
                                                         selectedUser.username
                                                     )
@@ -3993,13 +4025,12 @@ async function loadSavedReminderNotifyUsers() {
                                                     return;
                                                 }
 
-                                                reminderUsers.set(
+                                                const nextUsers = new Map(reminderUsers);
+                                                nextUsers.set(
                                                     selectedUser.username,
                                                     selectedUser.name
                                                 );
-
-                                                renderReminderUsers();
-                                                saveReminderUsers();
+                                                saveReminderUsers(nextUsers);
 
                                                 reminderSearch.value =
                                                     "";
