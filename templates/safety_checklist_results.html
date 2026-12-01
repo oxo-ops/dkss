@@ -115,7 +115,7 @@
                     詳細
                 </a>
 
-                {% if result.can_manage %}
+                {% if result.can_manage and result.status != "承認済み" %}
                     <a
                         href="/safety/checklist-results/{{ result.index }}/edit"
                         class="btn-small btn-edit"
@@ -187,7 +187,7 @@
                 <span>詳細</span>
             </a>
 
-            {% if result.can_manage %}
+            {% if result.can_manage and result.status != "承認済み" %}
             <div class="safety-result-mobile-actions">
 
                 <a
