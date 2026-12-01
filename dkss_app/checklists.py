@@ -546,6 +546,26 @@ def safety_checklists():
 
 
 
+def _safety_vehicle_label(vehicle):
+    if vehicle is None:
+        return "-"
+    parts = (vehicle.plate_area, vehicle.plate_class, vehicle.plate_kana, vehicle.plate_number)
+    return " ".join(part for part in parts if part) or "ナンバー未登録"
+
+
+def _set_safety_vehicle_labels(results, company_code):
+    vehicle_results = [result for result in results if result["target_type"] == "vehicle"]
+    if not vehicle_results:
+        return
+    ids = {result["target_vehicle_record_id"] for result in vehicle_results}
+    vehicles = _dkss_models.Vehicle.query.filter_by(company_code=company_code).filter(
+        _dkss_models.Vehicle.id.in_(ids)
+    ).all()
+    by_id = {vehicle.id: vehicle for vehicle in vehicles}
+    for result in vehicle_results:
+        result["target_vehicle"] = _safety_vehicle_label(by_id.get(result["target_vehicle_record_id"]))
+
+
 def safety_checklist_results(index):
     checklist_record = _dkss_models.Checklist.query.filter_by(
         id=index,
@@ -639,6 +659,7 @@ def safety_checklist_results(index):
         )
 
         results.append(item)
+    _set_safety_vehicle_labels(results, checklist_record.company_code)
     checklist_periods = []
 
     current_period = None
@@ -708,6 +729,8 @@ def checklist_result_detail(result_index, *, approval_conflict=False):
 
     if not _dkss_safety_permissions.can_view_checklist_result(result):
         return _dkss_common.redirect("/safety/checklists")
+
+    _set_safety_vehicle_labels([result], result_record.company_code)
 
     checklist_record = _dkss_models.Checklist.query.filter_by(
         id=result_record.checklist_id,
@@ -1005,20 +1028,7 @@ def export_checklist_result_excel(result_index):
             id=result["target_vehicle_record_id"]
         ).first()
 
-        target_value = (
-            " ".join(
-                value
-                for value in [
-                    target_vehicle_record.plate_area or "",
-                    target_vehicle_record.plate_class or "",
-                    target_vehicle_record.plate_kana or "",
-                    target_vehicle_record.plate_number or "",
-                ]
-                if value
-            ) or "ナンバー未登録"
-            if target_vehicle_record
-            else "-"
-        )
+        target_value = _safety_vehicle_label(target_vehicle_record)
     elif result["target_type"] == "office":
         target_type_label = "営業所"
         target_value = result["target_office"] or "-"
