@@ -96,10 +96,20 @@ def _manage(company, actor):
                 abort(400)
         invites = CompanyRegistrationInvite.query.filter_by(company_code=company.company_code).order_by(CompanyRegistrationInvite.id.desc()).limit(20).all()
         page = request.args.get('page', 1, type=int)
-        pagination = CompanyRegistrationApplication.query.filter_by(company_code=company.company_code).order_by(
+        company_applications = CompanyRegistrationApplication.query.filter_by(company_code=company.company_code)
+        pagination = company_applications.order_by(
             (CompanyRegistrationApplication.status == 'pending').desc(), CompanyRegistrationApplication.id.asc()
         ).paginate(page=max(1, page), per_page=50, error_out=False)
         applications = pagination.items
+        after_pending = request.args.get('after_pending', type=int)
+        if page > 1 and after_pending is not None:
+            # Approvals can move an unseen pending row onto an earlier page.
+            unseen = company_applications.filter_by(status='pending').filter(
+                CompanyRegistrationApplication.id > after_pending)
+            if applications and applications[0].status == 'pending':
+                unseen = unseen.filter(CompanyRegistrationApplication.id < applications[0].id)
+            if unseen.first() is not None:
+                return redirect(url_for(request.endpoint, **request.view_args, review_pending=1))
         application_purposes = {item.id: db.session.get(CompanyRegistrationInvite, item.invite_id).purpose for item in applications}
         has_admin = User.query.filter_by(company_code=company.company_code, role='admin').first() is not None
     except (service.InviteError, SQLAlchemyError) as exc:
