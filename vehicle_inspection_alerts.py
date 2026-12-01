@@ -185,7 +185,7 @@ def register_inspection_alerts(app, db, Plan, PlanEvent, Execution, Record, Vehi
                 last_change = max(last_change, e.id)
         return hashlib.sha256(json.dumps([plan.planned_month, plan.reservation_date, last_change, office]).encode()).hexdigest()
 
-    def has_actual(plan, today):
+    def has_actual(plan, today, lookups=None):
         kind = identities.plan_kind(plan) if hasattr(plan, 'source_record_id') else normalize_kind(plan.kind)
         if kind == UNCONFIRMED:
             return False
@@ -195,11 +195,20 @@ def register_inspection_alerts(app, db, Plan, PlanEvent, Execution, Record, Vehi
         if kind == 'ad_hoc':
             return Execution.query.filter_by(company_code=plan.company_code,
                 vehicle_record_id=plan.vehicle_record_id, plan_id=plan.id).first() is not None
-        actuals = Record.query.filter_by(company_code=plan.company_code, vehicle_record_id=plan.vehicle_record_id).filter(Record.inspection_type.in_(kind_values(kind))).all()
-        if any(identities.record_kind(r) == kind and match(r.inspection_date) for r in actuals):
+        key = (plan.company_code, plan.vehicle_record_id, kind)
+        def dates(model, query, kind_of, day_of):
+            cache_key = (model, key)
+            if lookups is not None and cache_key in lookups:
+                return lookups[cache_key]
+            days = {day_of(row) for row in query.yield_per(128) if kind_of(row) == kind}
+            if lookups is not None:
+                lookups[cache_key] = days
+            return days
+        records = Record.query.filter_by(company_code=plan.company_code, vehicle_record_id=plan.vehicle_record_id).filter(Record.inspection_type.in_(kind_values(kind)))
+        if any(match(day) for day in dates(Record, records, identities.record_kind, lambda r: r.inspection_date)):
             return True
-        return any(identities.execution_kind(e) == kind and match(e.performed_date)
-                   for e in Execution.query.filter_by(company_code=plan.company_code, vehicle_record_id=plan.vehicle_record_id).filter(Execution.kind.in_(kind_values(kind))).all())
+        executions = Execution.query.filter_by(company_code=plan.company_code, vehicle_record_id=plan.vehicle_record_id).filter(Execution.kind.in_(kind_values(kind)))
+        return any(match(day) for day in dates(Execution, executions, identities.execution_kind, lambda e: e.performed_date))
 
     def certificate_updated(plan, vehicle):
         expiry = iso_date(vehicle.inspection_expiry)
@@ -408,10 +417,11 @@ def register_inspection_alerts(app, db, Plan, PlanEvent, Execution, Record, Vehi
                     if notification.id not in preserve_read and not workflow(notification, today)['requires_action']:
                         notification.read = True
             groups = {}
+            actual_lookups = {}
             notified_plan_ids = set()
             for plan in plans:
                 vehicle = vehicles.get(plan.vehicle_record_id)
-                if not vehicle or identities.plan_kind(plan) == UNCONFIRMED or certificate_updated(plan, vehicle) or has_actual(plan, today):
+                if not vehicle or identities.plan_kind(plan) == UNCONFIRMED or certificate_updated(plan, vehicle) or has_actual(plan, today, actual_lookups):
                     continue
                 if identities.plan_kind(plan) not in KINDS or not month(plan.planned_month) or (plan.reservation_date and (not iso_date(plan.reservation_date) or plan.reservation_date[:7] != plan.planned_month)):
                     report['invalid'] += 1
