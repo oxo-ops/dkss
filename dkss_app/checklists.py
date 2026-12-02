@@ -7246,6 +7246,19 @@ def reset_vehicle_operation_judgment(result_record, result_checklist):
 
 
 
+def _vehicle_checklist_edit_state_error(status):
+    """Return the ordinary editing error for a saved inspection state."""
+    if status in {"入力中", "差し戻し"}:
+        return None
+    if status == "承認待ち":
+        return "承認待ちの点検結果は変更できません。"
+    if status == "承認済み":
+        return "承認済みの点検結果は変更できません。"
+    if status == "点検完了":
+        return "点検完了の点検結果は変更できません。"
+    return "現在の状態では点検結果を変更できません。"
+
+
 def save_vehicle_checklist_one(index):
     checklist_record = _dkss_models.Checklist.query.filter_by(
         id=index,
@@ -7418,23 +7431,10 @@ def save_vehicle_checklist_one(index):
         return demo_conflict
 
 
-    if (
-        result_record
-        and result_record.status in {
-            "承認待ち",
-            "承認済み"
-        }
-    ):
-        return _dkss_http.return_form_errors([
-            (
-                (
-                    "承認待ちの点検結果は変更できません。"
-                    if result_record.status == "承認待ち"
-                    else "承認済みの点検結果は変更できません。"
-                ),
-                ""
-            )
-        ], status_code=403)
+    if result_record is not None:
+        edit_error = _vehicle_checklist_edit_state_error(result_record.status)
+        if edit_error is not None:
+            return _dkss_http.return_form_errors([(edit_error, "")], status_code=403)
 
     # Hold Vehicle/result before User, as the other inspection writers do.
     person_error = _person_forms.validate(actor_only=True)
@@ -7918,23 +7918,10 @@ def save_vehicle_checklist_detail(index):
         return demo_conflict
 
 
-    if (
-        result_record
-        and result_record.status in {
-            "承認待ち",
-            "承認済み"
-        }
-    ):
-        return _dkss_http.return_form_errors([
-            (
-                (
-                    "承認待ちの点検結果は変更できません。"
-                    if result_record.status == "承認待ち"
-                    else "承認済みの点検結果は変更できません。"
-                ),
-                ""
-            )
-        ], status_code=403)
+    if result_record is not None:
+        edit_error = _vehicle_checklist_edit_state_error(result_record.status)
+        if edit_error is not None:
+            return _dkss_http.return_form_errors([(edit_error, "")], status_code=403)
 
     # Hold Vehicle/result before User, as the other inspection writers do.
     person_error = _person_forms.validate(actor_only=True)
