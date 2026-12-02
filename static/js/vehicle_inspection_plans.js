@@ -908,7 +908,7 @@
         if (newLoading) return;
         newLoading = true;
         try {
-            newData = await api('?' + new URLSearchParams({scope:'company',month:mon}));
+            newData = await api('?' + new URLSearchParams({scope:'company',month:mon,form:'add'}));
             newScope = 'vehicle'; newForm.dataset.reservation = day;
             const select = newForm.elements.vehicle; select.replaceChildren();
             newData.vehicles.forEach(v => {const o=node('option',v.number);o.value=v.id;select.append(o);});

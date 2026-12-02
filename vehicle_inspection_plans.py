@@ -672,6 +672,8 @@ def register_inspection_plans(app, db, Vehicle, Record, Company, User, Office, D
                 raise ValueError
         except (TypeError, ValueError):
             abort(400, '年度を確認してください。')
+        if args.get("form") == "add" and request.endpoint == "vehicle_inspection_plans_data":
+            return {"vehicles": [{"id": v.id, "number": number(v), "office": v.office or "営業所未設定"} for v in vehicles]}
         rows, missing = candidate_rows(code, vehicles, year)
         by_id = {v.id: v for v in vehicles}
         invoice_rows = invoice_actuals(code, list(by_id), year)
