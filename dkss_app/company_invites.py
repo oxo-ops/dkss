@@ -22,10 +22,11 @@ from .audit import add_audit_log, update_company_usage_summary
 
 
 class InviteError(ValueError):
-    def __init__(self, message, status=400):
+    def __init__(self, message, status=400, *, field_id=None):
         super().__init__(message)
         self.message = message
         self.status = status
+        self.field_id = field_id
 
 
 def _transaction(fn):
@@ -167,7 +168,7 @@ def submit_application(raw_token, form):
     values['email_address'] = values['email_address'].lower()
     password = form.get('password', '')
     if not isinstance(password, str):
-        raise InviteError('パスワードの形式が不正です。')
+        raise InviteError('パスワードの形式が不正です。', field_id='password')
     types = sum((any(c.islower() for c in password), any(c.isupper() for c in password),
                  any(c.isdigit() for c in password), any(not c.isalnum() for c in password)))
     if not values['employee_id'] or len(values['employee_id']) > 50 or not values['last_name'] or len(values['last_name'] + values['first_name']) > 100:
@@ -176,7 +177,7 @@ def submit_application(raw_token, form):
     if (email and (len(email) > 255 or not is_valid_email_address(email))) or (current_app.config.get('MFA_ENABLED') and not email):
         raise InviteError('有効なメールアドレスを入力してください。多要素認証が有効な場合は必須です。')
     if not 8 <= len(password) <= 128 or types < 3:
-        raise InviteError('パスワードは8〜128文字で英小文字・英大文字・数字・記号のうち3種類以上を含めてください。')
+        raise InviteError('パスワードは8〜128文字で英小文字・英大文字・数字・記号のうち3種類以上を含めてください。', field_id='password')
     code = company.company_code
     office = values['office']
     if office and not Office.query.filter_by(company_code=code, name=office).first():
