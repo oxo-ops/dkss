@@ -1,5 +1,5 @@
 """HTTP boundary for expiring, reusable company registration invitations."""
-from flask import abort, current_app, make_response, redirect, render_template, request, session, url_for
+from flask import abort, current_app, flash, make_response, redirect, render_template, request, session, url_for
 from sqlalchemy.exc import SQLAlchemyError
 from .extensions import db
 from .master_readers import ordered_master_query
@@ -38,7 +38,11 @@ def public_registration():
         try:
             invite, company = service.validate_invite(token)
             offices = ordered_master_query(Office, company.company_code).all()
-            return _private_response(render_template('register.html', error=str(exc),
+            error = str(exc)
+            if exc.field_id:
+                flash(error, f'error:{exc.field_id}')
+                error = None
+            return _private_response(render_template('register.html', error=error,
                 company_code=company.company_code, company_name=company.company_name,
                 invite_token=token, offices=offices, invite_purpose=invite.purpose), exc.status)
         except service.InviteError:
