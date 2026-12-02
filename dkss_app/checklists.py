@@ -3229,6 +3229,12 @@ def vehicle_checklist_results(index):
             if str(result.get("month")).zfill(2) != str(month).zfill(2):
                 continue
 
+        # Supply item numbers on the display copy using the same match as save.
+        matched = _returned_legacy_answers(result_record, result["answers"])
+        if matched:
+            for item_no, answer in matched.items():
+                answer["item_no"] = item_no
+
         if result_record.status == "承認待ち":
             snapshot = result["checklist_snapshot"]
             items = snapshot.get("items")
@@ -7259,6 +7265,42 @@ def _vehicle_checklist_edit_state_error(status):
     return "現在の状態では点検結果を変更できません。"
 
 
+
+def _returned_legacy_answers(record, answers):
+    """Match unnumbered returned answers against the original check rows."""
+    if record.status != "差し戻し":
+        return {}
+    missing = [a for a in answers if a.get("item_no") in (None, "")]
+    if not missing:
+        return {}
+    snapshot = _dkss_serialization.safe_json_dict(record.checklist_snapshot_json)
+    positions = {}
+    for index, item in enumerate(
+        item for item in snapshot.get("items", []) if item.get("item_type") == "check"
+    ):
+        key = (item.get("category") or "", item.get("content"))
+        positions.setdefault(key, []).append(index)
+
+    occupied = {str(a.get("item_no")) for a in answers}
+    matched = {}
+    for answer in missing:
+        key = (answer.get("category") or "", answer.get("content"))
+        indices = positions.get(key, [])
+        if not key[1] or len(indices) != 1:
+            return None
+        number = indices[0]
+        if str(number) in occupied or number in matched:
+            return None
+        matched[number] = answer
+    return matched
+
+
+def _ambiguous_returned_answer_error():
+    return _dkss_http.return_form_errors([
+        ("保存時の点検項目と旧回答の対応を特定できません。", "")
+    ], status_code=409)
+
+
 def save_vehicle_checklist_one(index):
     checklist_record = _dkss_models.Checklist.query.filter_by(
         id=index,
@@ -7561,7 +7603,12 @@ def save_vehicle_checklist_one(index):
     answers = _dkss_serialization.safe_json_dict_list(
         result_record.answers_json
     )
-    answer = None
+    legacy = _returned_legacy_answers(result_record, answers)
+    if legacy is None:
+        return _ambiguous_returned_answer_error()
+    answer = legacy.get(int(item_no))
+    if answer is not None:
+        answer["item_no"] = item_no
 
     for a in answers:
         if str(a.get("item_no", "")) == str(item_no):
@@ -8028,7 +8075,12 @@ def save_vehicle_checklist_detail(index):
         result_record.answers_json
     )
 
-    answer = None
+    legacy = _returned_legacy_answers(result_record, answers)
+    if legacy is None:
+        return _ambiguous_returned_answer_error()
+    answer = legacy.get(int(item_no))
+    if answer is not None:
+        answer["item_no"] = item_no
 
     for a in answers:
         if str(a.get("item_no", "")) == str(item_no):
@@ -8512,6 +8564,13 @@ def complete_vehicle_checklist(index):
         day
     )
 
+    answers = _dkss_serialization.safe_json_dict_list(
+        result_record.answers_json
+    )
+    legacy = _returned_legacy_answers(result_record, answers)
+    if legacy is None:
+        return _ambiguous_returned_answer_error()
+
     if result_record.checklist_snapshot_json:
         snapshot = _dkss_serialization.safe_json_dict(
             result_record.checklist_snapshot_json
@@ -8525,9 +8584,6 @@ def complete_vehicle_checklist(index):
             ensure_ascii=False
         )
 
-    answers = _dkss_serialization.safe_json_dict_list(
-        result_record.answers_json
-    )
 
     check_items = [
         item
@@ -8535,7 +8591,7 @@ def complete_vehicle_checklist(index):
         if item.get("item_type") == "check"
     ]
 
-    answers_by_item_no = {}
+    answers_by_item_no = legacy.copy()
 
     for answer in answers:
         try:
