@@ -63,28 +63,19 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     async function loadSavedNotifyUsers() {
-        for (
-            const [
-                approvalIndex,
-                savedUsers
-            ]
-            of Object.entries(
-                savedApprovalUsers
-            )
-        ) {
-            for (
-                const savedValue
-                of savedUsers
-            ) {
-            const value =
-                String(
-                    savedValue || ""
-                ).trim();
-
-            if (!value) {
-                continue;
+        const savedTags = [];
+        for (const [approvalIndex, savedUsers] of Object.entries(savedApprovalUsers)) {
+            for (const savedValue of savedUsers) {
+                const value = String(savedValue || "").trim();
+                const tag = addNotifyUser(approvalIndex, value, value);
+                if (tag) {
+                    savedTags.push({approvalIndex, value, tag});
+                }
             }
+        }
 
+        // Submit the saved selections even while their display names are loading.
+        for (const {approvalIndex, value, tag} of savedTags) {
             try {
                 const response =
                     await fetch(
@@ -122,31 +113,20 @@ document.addEventListener("DOMContentLoaded", function () {
                         }
                     );
 
-                if (usernameMatch) {
-                    addNotifyUser(
-                        approvalIndex,
-                        usernameMatch.username,
-                        usernameMatch.name
-                    );
-                    continue;
-                }
-
-                const nameMatches =
-                    users.filter(
-                        function (user) {
-                            return (
-                                user.name ===
-                                value
-                            );
-                        }
-                    );
-
-                if (nameMatches.length === 1) {
-                    addNotifyUser(
-                        approvalIndex,
-                        nameMatches[0].username,
-                        nameMatches[0].name
-                    );
+                if (!tag.isConnected) continue;
+                const nameMatches = users.filter(user => user.name === value);
+                const match = usernameMatch || (nameMatches.length === 1 && nameMatches[0]);
+                if (match && match.username === value) {
+                    const name = match.name || value;
+                    tag.firstChild.textContent = name;
+                    tag.querySelector("button").setAttribute("aria-label", name + " を削除");
+                    approvalUsers.get(approvalIndex).set(value, name);
+                } else if (match) {
+                    // Older records may contain a unique display name.
+                    approvalUsers.get(approvalIndex).delete(value);
+                    tag.remove();
+                    addNotifyUser(approvalIndex, match.username, match.name);
+                    updateSelectedApprovalCount(approvalIndex);
                 } else {
                     console.warn(
                         "保存済み承認者を一意に復元できません:",
@@ -164,7 +144,6 @@ document.addEventListener("DOMContentLoaded", function () {
                     "保存済みの承認者を復元できませんでした。通信状態を確認してください。"
                 );
             }
-        }
         }
     }
 
@@ -349,6 +328,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (selectedArea) {
             selectedArea.appendChild(tag);
+            return tag;
         }
     }
 
