@@ -1,3 +1,4 @@
+from copy import copy
 from . import demo_inspection_cas as _demo_cas
 """Checklists responsibilities; routes are registered by the application factory."""
 from . import person_selection as _person_forms
@@ -6194,6 +6195,18 @@ def export_vehicle_checklist_result_excel(result_index):
             }
         ]
 
+        inspector_surnames = {}
+        if (
+            excel_display_mode == "day"
+            and excel_checklist.get("fixed_template_code") == "daily_inspection_truck_trailer"
+        ):
+            usernames = {row.get("checked_by_username") for row in excel_period_results}
+            user = _dkss_models.User
+            inspector_surnames = dict(user.query.with_entities(user.username, user.last_name).filter(
+                user.company_code == result_record.company_code,
+                user.username.in_(usernames),
+            ).all())
+
         for approval_index, approval_item in enumerate(approval_items):
             approval_row = approval_row_positions[approval_index]
 
@@ -6219,7 +6232,8 @@ def export_vehicle_checklist_result_excel(result_index):
 
                 if approval_item.get("item_type") == "inspector":
                     approval = {
-                        "approved_by": period_result.get("checked_by", ""),
+                        "approved_by": inspector_surnames.get(period_result.get("checked_by_username"))
+                        or period_result.get("checked_by", ""),
                         "approved_by_username": period_result.get(
                             "checked_by_username",
                             ""
@@ -6280,15 +6294,26 @@ def export_vehicle_checklist_result_excel(result_index):
                 ):
                     stamp_name = stamp_name[:1]
 
-                sheet.cell(
+                stamp_cell = sheet.cell(
                     row=approval_row,
                     column=column,
                     value=stamp_name
-                ).alignment = _dkss_common.Alignment(
+                )
+                stamp_cell.alignment = _dkss_common.Alignment(
                     horizontal="center",
                     vertical="center",
                     wrap_text=True
                 )
+
+                if (
+                    excel_display_mode == "day"
+                    and excel_checklist.get("fixed_template_code") == "daily_inspection_truck_trailer"
+                    and approval_item.get("item_type") == "inspector"
+                    and 3 <= len(stamp_name) <= 4
+                ):
+                    font = copy(stamp_cell.font)
+                    font.sz = 7
+                    stamp_cell.font = font
 
         # 表全体の罫線・配置
         thin = _dkss_common.Side(
