@@ -1174,7 +1174,7 @@
         <span class="vehicle-process-number" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3" /><path d="M5 21v-3a7 7 0 0 1 14 0v3" /></svg></span>
         <span class="vehicle-process-label">
             <strong>運行判断</strong>
-            <small>{{ "判断保留" if decision == "判定保留" else decision }}</small>
+            <small{% if decision == "未判定" %} class="vehicle-decision-pending"{% endif %}>{{ "判断保留" if decision == "判定保留" else decision }}</small>
         </span>
     </button>
 </nav>

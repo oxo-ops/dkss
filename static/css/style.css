@@ -33633,3 +33633,10 @@ body .dashboard-page.dashboard-design-v2 .dashboard-office-empty {padding:7px 2p
 .checklist-entry-empty p {margin:0 0 12px;}
 .safety-results-title-row > div {min-width:0;}
 @media(max-width:600px) {.checklist-result-switcher > summary h2 {font-size:18px;}.checklist-result-options {max-width:calc(100vw - 44px);}}
+
+@media (max-width: 600px) {
+    #vehicle-inspection-response #decision > label > span {
+        font-size: 14px;
+    }
+    .vehicle-process-label > .vehicle-decision-pending { display: none; }
+}
