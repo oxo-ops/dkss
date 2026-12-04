@@ -25,6 +25,7 @@
 <div class="card form-card driver-edit-card">
 <form method="post" class="responsive-form driver-editor-form" novalidate>
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{% if mode == "edit" %}<input type="hidden" name="driver_account_state" value="{{ driver_account_state }}">{% endif %}
 <div class="driver-editor-grid">
 <section class="driver-editor-section" aria-labelledby="driver-basic-heading">
 <h3 id="driver-basic-heading">基本情報</h3>

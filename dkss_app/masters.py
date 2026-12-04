@@ -1,5 +1,7 @@
 """Masters responsibilities; routes are registered by the application factory."""
 from functools import wraps
+from flask import current_app
+from itsdangerous import BadData, URLSafeSerializer
 from .driver_safe_start import scheduled_safe_start_label
 
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -1922,7 +1924,13 @@ def new_driver():
 
 
 
+def _driver_account_state(driver, user):
+    return [driver.company_code, driver.id, driver.employee_id,
+            user.account_identity if user else None, user is not None]
+
+
 def edit_driver(index):
+    signer = URLSafeSerializer(current_app.secret_key, salt="driver-account-recovery-v1")
     driver = _dkss_models.Driver.query.filter_by(
         id=index,
         company_code=_dkss_common.session.get("company_code")
@@ -1971,6 +1979,14 @@ def edit_driver(index):
             company_code=company_code,
             username=old_employee_id
         ).first()
+
+        try:
+            opened_state = signer.loads(_dkss_common.request.form.get("driver_account_state", ""))
+        except BadData:
+            opened_state = None
+        if opened_state != _driver_account_state(driver, existing_user):
+            _dkss_common.db.session.rollback()
+            return "別の操作で更新されています。一覧を再読み込みしてください。", 409
 
         if existing_user and existing_user.role == "itc":
             role = "itc"
@@ -2250,6 +2266,12 @@ def edit_driver(index):
             )
 
             _dkss_common.db.session.add(user)
+            _dkss_audit.add_audit_log(
+                action="driver_account_recreated",
+                target_type="user",
+                target_id=new_employee_id,
+                company_code=company_code,
+            )
 
         else:
             if new_password:
@@ -2466,6 +2488,7 @@ def edit_driver(index):
     return _dkss_common.render_template(
         "driver_form.html",
         driver=driver_dict,
+        driver_account_state=signer.dumps(_driver_account_state(driver, user)),
         index=driver.id,
         offices=_dkss_master_readers.offices_for_current_company(),
         selected_vehicles=selected_vehicles,
