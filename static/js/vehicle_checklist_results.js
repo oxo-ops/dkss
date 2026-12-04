@@ -1944,7 +1944,8 @@ document.addEventListener("DOMContentLoaded", function () {
     function renderFiles(
         areaId,
         filesText,
-        titleText
+        titleText,
+        editable = false
     ) {
         const area =
             document.getElementById(areaId);
@@ -2051,6 +2052,16 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
 
                 area.appendChild(link);
+            }
+
+            if (editable && area.hasAttribute("data-allow-remove")) {
+                const label = document.createElement("label");
+                const checkbox = document.createElement("input");
+                checkbox.type = "checkbox";
+                checkbox.name = "remove_detail_files";
+                checkbox.value = filename;
+                label.append(checkbox, filename + " の登録を外す");
+                area.appendChild(label);
             }
         });
     }
@@ -2222,11 +2233,7 @@ document.addEventListener("DOMContentLoaded", function () {
             "評価基準ファイル："
         );
 
-        renderFiles(
-            "savedFilesArea",
-            filesText,
-            "登録済みファイル："
-        );
+
 
         const preview =
             document.getElementById(
@@ -2253,6 +2260,13 @@ document.addEventListener("DOMContentLoaded", function () {
                     ".inline-check-form"
                 )
             );
+
+        renderFiles(
+            "savedFilesArea",
+            filesText,
+            "登録済みファイル：",
+            canEdit
+        );
 
         if (commentEditor) {
             commentEditor.contentEditable =

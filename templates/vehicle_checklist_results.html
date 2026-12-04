@@ -1924,7 +1924,7 @@
 
                         <span class="checklist-history-before">
                             {% if change_field == "files" %}
-                            {{ change.get("before", [])|length }}件
+                            {{ change.get("before", [])|length }}件{% if change.get("returned_detail") and change.get("before") %}（{{ change["before"]|join("、") }}）{% endif %}
                             {% elif change_field == "comment" %}
                             <span
                                 class="mention-display"
@@ -1941,7 +1941,7 @@
 
                         <span class="checklist-history-after">
                             {% if change_field == "files" %}
-                            {{ change.get("after", [])|length }}件
+                            {{ change.get("after", [])|length }}件{% if change.get("returned_detail") and change.get("after") %}（{{ change["after"]|join("、") }}）{% endif %}
                             {% elif change_field == "comment" %}
                             <span
                                 class="mention-display"
@@ -2082,7 +2082,7 @@
                     >
                 </label>
 
-                <div id="savedFilesArea" class="saved-file-names"></div>
+                <div id="savedFilesArea"{% if active_result and active_result.status == "差し戻し" %} data-allow-remove{% endif %} class="saved-file-names"></div>
                 <div id="detailPreview" class="selected-file-names"></div>
             </div>
 

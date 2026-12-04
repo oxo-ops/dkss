@@ -8161,6 +8161,10 @@ def save_vehicle_checklist_detail(index):
                 )
             ])
 
+    if result_record.status == "差し戻し":
+        removed = set(_dkss_common.request.form.getlist("remove_detail_files"))
+        answer["files"] = [name for name in previous_files if name not in removed]
+
     saved_filenames = []
 
     for file in uploaded_files:
@@ -8303,6 +8307,7 @@ def save_vehicle_checklist_detail(index):
                                 {
                                     "item_no": item_no,
                                     "field": "files",
+                                    "returned_detail": any(name not in answer["files"] for name in previous_files),
                                     "before": previous_files,
                                     "after": answer.get("files", []),
                                 }
