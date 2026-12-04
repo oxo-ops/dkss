@@ -392,6 +392,10 @@ def get_user_local_now(company_code, target_username):
 
 
 
+VEHICLE_REMINDER_TITLE = "点検結果がまだ提出されていません"
+VEHICLE_REMINDER_TITLES = (VEHICLE_REMINDER_TITLE, "車両点検が未実施です")
+
+
 def is_vehicle_checklist_completed_on_date(
     company_code,
     checklist_id,
@@ -405,7 +409,7 @@ def is_vehicle_checklist_completed_on_date(
         year=str(target_date.year),
         month=str(target_date.month).zfill(2),
         day=str(target_date.day).zfill(2)
-    ).first()
+    ).filter(_dkss_models.VehicleChecklistResult.status.is_distinct_from("入力中")).first()
 
     return result is not None
 

@@ -938,7 +938,7 @@ def get_notification_display_info(notification):
             notification_type = "inspection_plan"
             action_label = "点検計画を確認"
 
-        elif title == "車両点検が未実施です":
+        elif title in _dkss_checklist_common.VEHICLE_REMINDER_TITLES:
             notification_type = "reminder"
             action_label = "点検内容を確認"
 
