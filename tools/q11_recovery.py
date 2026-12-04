@@ -373,6 +373,29 @@ class Drill:
         files.mkdir()
         c.create("q11_source")
         manifest, claim, original = seed(c, files)
+        w03 = os.environ.get("W03_PDF") == "1"
+        if w03:
+            from dkss_app.extensions import db
+            from dkss_app.models import Checklist, Vehicle, VehicleChecklistResult
+            pdf = (ROOT / "tests/fixtures/w03/synthetic.pdf").read_bytes()
+            digest = "e1c8c428f7ff20a09d8cc3166728d97f03c7527045078f288edf58c2ce74a89d"
+            require(sha(pdf) == digest, "unexpected W03 original")
+            filename = "w03-synthetic.pdf"
+            key = "uploads/Q11A/" + filename
+            with (files / key).open("xb") as attachment:
+                attachment.write(pdf)
+            with c.app("q11_source").app_context():
+                checklist = Checklist(company_code="Q11A", name="W03 synthetic", target="車両")
+                db.session.add(checklist)
+                db.session.flush()
+                ticket = VehicleChecklistResult(company_code="Q11A", checklist_id=checklist.id,
+                    vehicle_record_id=Vehicle.query.filter_by(company_code="Q11A").one().id,
+                    year="2026", month="10", day="23",
+                    answers_json=json.dumps([{"item_no": "0", "files": [filename]}]))
+                db.session.add(ticket)
+                db.session.commit()
+                ticket_id = ticket.id
+            manifest.append(dict(company_code="Q11A", key=key, size=len(pdf), sha256=digest, version_id=None))
         write_json(c.work / "manifest.json", manifest)
         with c.connect("q11_source") as conn:
             baseline = snapshot(conn)
@@ -403,6 +426,17 @@ class Drill:
             require(result["files"]["status"] == "passed", "originals differ")
             return result
         self.case("restored_hashes_foreign_keys_and_local_files", healthy)
+
+        if w03:
+            def verify_w03():
+                with c.app("q11_restored").app_context():
+                    ticket = VehicleChecklistResult.query.filter_by(id=ticket_id, company_code="Q11A").one()
+                    names = json.loads(ticket.answers_json)[0]["files"]
+                    require(names == [filename], "W03 ticket reference differs")
+                    restored_pdf = restored / "uploads" / ticket.company_code / names[0]
+                    require(sha(restored_pdf.read_bytes()) == digest, "W03 restored PDF differs")
+                return dict(ticket_id=ticket_id, original_sha256=digest, dump_sha256=sha(archive.read_bytes()))
+            self.case("w03_restored_ticket_and_pdf", verify_w03)
 
         def incomplete_manifest():
             with c.connect("q11_restored") as conn:

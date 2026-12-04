@@ -8,6 +8,11 @@ on:
       - 'docs/quality/Q11-*'
       - '.github/workflows/q11-recovery.yml'
   workflow_dispatch:
+    inputs:
+      w03_pdf:
+        description: 'Approved synthetic W03 PDF comparison (requires PostgreSQL 18.6)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,24 +34,54 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-          cache: pip
+          cache: ${{ (github.event_name != 'workflow_dispatch' || !inputs.w03_pdf) && 'pip' || '' }}
       - name: Install dependencies and local PostgreSQL binaries
+        if: github.event_name != 'workflow_dispatch' || !inputs.w03_pdf
         run: |
           python -m pip install -r requirements.txt
           sudo apt-get update
           sudo apt-get install -y postgresql
-      - name: Verify detectors and isolation guards
-        run: python -m unittest discover -s tests -p 'test_q11_recovery_tools.py' -v
-      - name: Run the synthetic restore and failure drill
+      - name: Build and verify pinned PostgreSQL for W03
+        if: github.event_name == 'workflow_dispatch' && inputs.w03_pdf
         shell: bash
         run: |
           set -euo pipefail
-          pg_bin="$(find /usr/lib/postgresql -type f -name initdb -printf '%h\n' | sort -V | tail -n1)"
+          . /etc/os-release
+          test "$ID/$VERSION_ID" = ubuntu/24.04
+          python -m pip install --no-cache-dir -r requirements.txt
+          build=$(mktemp -d "$RUNNER_TEMP/w03-pg.XXXXXX")
+          cd "$build"
+          archive=postgresql-18.6.tar.bz2
+          curl --fail --silent --show-error --proto '=https' -o "$archive" "https://ftp.postgresql.org/pub/source/v18.6/$archive"
+          echo "555610c24d53e4316da5b7d3fc25c279d96856d5e0e23ee308c328c5fa881d9f  $archive" | sha256sum --check --strict
+          tar -xjf "$archive"
+          cd postgresql-18.6
+          ./configure --prefix="$build/install" --without-icu --without-readline
+          make -j"$(nproc)" --silent
+          make --silent install
+          bin="$build/install/bin"
+          for tool in postgres initdb pg_ctl createdb psql pg_dump pg_restore; do
+            test "$("$bin/$tool" --version | awk '{print $NF}')" = 18.6
+          done
+          echo "W03_PG_BIN=$bin" >> "$GITHUB_ENV"
+      - name: Verify detectors and isolation guards
+        run: python -m unittest discover -s tests -p 'test_q11_recovery_tools.py' -v
+      - name: Run the synthetic restore and failure drill
+        env:
+          W03_PDF: ${{ github.event_name == 'workflow_dispatch' && inputs.w03_pdf && '1' || '0' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$W03_PDF" == 1 ]]; then
+            pg_bin="${W03_PG_BIN:?verified installation missing}"
+          else
+            pg_bin="$(find /usr/lib/postgresql -type f -name initdb -printf '%h\n' | sort -V | tail -n1)"
+          fi
           test -n "$pg_bin"
           test -x "$pg_bin/initdb"
           python tools/q11_recovery.py --pg-bin "$pg_bin" --work-dir "$RUNNER_TEMP/q11-recovery"
       - name: Preserve JSON evidence and command output
-        if: always()
+        if: always() && !(github.event_name == 'workflow_dispatch' && inputs.w03_pdf)
         uses: actions/upload-artifact@v7
         with:
           name: q11-recovery-evidence
