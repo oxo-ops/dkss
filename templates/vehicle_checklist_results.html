@@ -1118,6 +1118,9 @@
 {% endfor %}
 {% set point_done = active_result.status in ['承認待ち', '承認済み', '点検完了'] %}
 {% set decision = judgment.get('status') or '未判定' %}
+{% set today_parts = vehicle_today.label.split('/') if vehicle_today else [] %}
+{% set past_saved_go = decision == "運行可" and judgment.get("judged_at") and today_parts|length == 3
+    and (year|int, month|int, active_day|int) < (today_parts[0]|int, today_parts[1]|int, today_parts[2]|int) %}
 
 {% if request.args.get('vehicle_saved') == 'complete' and point_done %}
 <p id="vehicle-flow-completed" class="vehicle-save-feedback" role="status" tabindex="-1">
@@ -1174,7 +1177,7 @@
         <span class="vehicle-process-number" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3" /><path d="M5 21v-3a7 7 0 0 1 14 0v3" /></svg></span>
         <span class="vehicle-process-label">
             <strong>運行判断</strong>
-            <small{% if decision == "未判定" %} class="vehicle-decision-pending"{% endif %}>{{ "判断保留" if decision == "判定保留" else decision }}</small>
+            <small{% if not past_saved_go and decision == "未判定" %} class="vehicle-decision-pending"{% endif %}>{% if past_saved_go %}過去日の運行可（現在無効）{% else %}{{ "判断保留" if decision == "判定保留" else decision }}{% endif %}</small>
         </span>
     </button>
 </nav>
@@ -1599,7 +1602,12 @@
     {% if judgment_saved %}
     <div class="vehicle-judgment-heading js-vehicle-judgment-completed vehicle-judgment-result" role="status">
         <p class="vehicle-judgment-result-label">運行可否の判断結果</p>
+        {% if past_saved_go %}
+        <p class="vehicle-judgment-result-value">{{ month|int }}/{{ active_day|int }}点検分の運行判断：運行可（過去の記録）</p>
+        <p class="help-text">この判断は現在の運行には使えません。今日の点検で運行可否を確認してください。</p>
+        {% else %}
         <p class="vehicle-judgment-result-value">{{ "判断保留" if judgment.get("status") == "判定保留" else judgment.get("status") }}</p>
+        {% endif %}
         {% if judgment.get("reason") %}
         <p>補足・判断理由</p>
         <div>
@@ -1987,7 +1995,7 @@
         <div class="checklist-history-list">
         {% if judgment.get("judged_at") %}
         <div class="checklist-history-item">
-            <strong>現在の運行判断</strong>
+            <strong>{{ "過去日の運行判断" if past_saved_go else "現在の運行判断" }}</strong>
             <div>判断者：{{ judgment.get("judged_by") or judgment.get("judged_by_username") or "-" }}</div>
             <div>判断日時：{{ (judgment.get("judged_at") or "-")[:16] }}</div>
         </div>
