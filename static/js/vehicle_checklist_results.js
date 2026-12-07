@@ -2962,6 +2962,17 @@ document.addEventListener("DOMContentLoaded", function () {
     let inlineSaveQueue = Promise.resolve();
     const failedInlineForms = new Set();
 
+    const latestDailySave = new WeakMap();
+
+    function markDailySaveFailure(form) {
+        if (form.querySelector(".js-inline-save-error")) return;
+        const message = document.createElement("span");
+        message.className = "error-text js-inline-save-error";
+        message.setAttribute("role", "alert");
+        message.textContent = "保存を確認できません。";
+        form.appendChild(message);
+    }
+
     function saveInlineCheck(input) {
         const form = input.form;
 
@@ -2970,6 +2981,8 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         const formData = new FormData(form);
+        const daily = Boolean(form.closest(".vehicle-standard-daily-table")) && !demoSnapshot;
+        if (daily) latestDailySave.set(form, formData);
 
         input.blur();
         restoreChecklistPosition();
@@ -2995,7 +3008,9 @@ document.addEventListener("DOMContentLoaded", function () {
                     if (await handleDemoResponse(response)) return;
                     checkDemoReceipt(response);
 
+                    if (daily && latestDailySave.get(form) !== formData) return;
                     if (!response.ok) {
+                        if (daily) markDailySaveFailure(form);
                         failedInlineForms.add(form);
 
                         if (
@@ -3005,6 +3020,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         ) {
                             const data = await response.json();
 
+                            if (daily && latestDailySave.get(form) !== formData) return;
                             clearCommonErrors();
 
                             (data.errors || []).forEach(
@@ -3024,8 +3040,34 @@ document.addEventListener("DOMContentLoaded", function () {
                         );
                     }
 
+                    if (daily) {
+                        const target = new URL(response.url);
+                        if (response.redirected) {
+                            const resultPath = new URL(form.action).pathname.replace(/\/save-one$/, "");
+                            const sameTicket = ["year", "month", "vehicle_record_id", "active_day"]
+                                .every(key => target.searchParams.get(key) === formData.get(key));
+                            if (target.origin !== location.origin ||
+                                target.pathname !== resultPath || !sameTicket) {
+                                throw new Error("Unexpected save destination");
+                            }
+                        } else {
+                            const value = formData.get("value");
+                            const mediaType = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+                            if ((value !== null && value !== "") || response.status !== 200 ||
+                                target.origin !== location.origin || target.href !== form.action ||
+                                mediaType !== "application/json") {
+                                throw new Error("Unexpected save response");
+                            }
+                            const receipt = await response.json();
+                            if (latestDailySave.get(form) !== formData) return;
+                            if (receipt?.success !== true) throw new Error("Unconfirmed empty answer");
+                        }
+                        form.querySelector(".js-inline-save-error")?.remove();
+                    }
                     failedInlineForms.delete(form);
                 } catch (error) {
+                    if (daily && latestDailySave.get(form) !== formData) return;
+                    if (daily) markDailySaveFailure(form);
                     failedInlineForms.add(form);
 
                     if (demoSnapshot) stopUncertainDemo();

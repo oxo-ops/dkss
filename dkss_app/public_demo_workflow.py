@@ -255,4 +255,6 @@ def template_context():
 
 def input_rate_limit():
     from .public_demo import is_demo
-    return '120 per minute' if is_demo() and enabled() else '20 per minute'
+    # A standard daily inspection saves each of its 29 answers separately.
+    # Allow a full sheet and corrections within a minute while retaining a cap.
+    return '120 per minute' if is_demo() and enabled() else '60 per minute'
