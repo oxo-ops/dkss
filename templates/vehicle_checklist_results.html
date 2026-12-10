@@ -1357,7 +1357,7 @@
                     id="repair_performed_at_{{ defect.get('defect_no') }}"
                     type="date"
                     name="repair_performed_date"
-                    value="{{ vehicle_today.get('label', '')|replace('/', '-') if vehicle_today else '' }}"
+                    value="{{ (repair.get('performed_at') or '')[:10] or (vehicle_today.get('label', '')|replace('/', '-') if vehicle_today else '') }}"
                     max="{{ vehicle_today.get('label', '')|replace('/', '-') if vehicle_today else '' }}"
                     required
                 >
