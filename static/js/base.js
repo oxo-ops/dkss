@@ -2084,6 +2084,27 @@ document.addEventListener("submit", async function (event) {
             return;
         }
 
+        const slot = form.closest("[data-month-approval]");
+        if (slot) {
+            const page = new DOMParser().parseFromString(await response.text(), "text/html");
+            const selector = `[data-month-approval="${CSS.escape(slot.dataset.monthApproval)}"]`;
+            const current = [...document.querySelectorAll(selector)];
+            const returned = [...page.querySelectorAll(selector)];
+            const bySlot = new Map(returned.map(node => [node.dataset.slot, node]));
+            const stamp = bySlot.get(slot.dataset.slot);
+            if (!form.isConnected || !response.headers.get("content-type")?.includes("text/html")
+                || current.length !== returned.length || bySlot.size !== returned.length
+                || !current.every(node => bySlot.has(node.dataset.slot))
+                || stamp?.dataset.stamped !== "1" || !stamp.querySelector(".status-approved")) {
+                if (button) button.disabled = false;
+                showCommonError("承認結果を確認できません。画面を再読み込みして確認してください。");
+                return;
+            }
+            // Refresh all approval slots for this result, including the next authorised step.
+            for (const node of current) node.replaceWith(bySlot.get(node.dataset.slot));
+            return;
+        }
+
         window.history.replaceState(
             null, "", destination.href
         );

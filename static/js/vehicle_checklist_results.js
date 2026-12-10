@@ -1646,10 +1646,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 box.style.transform = "";
             }
 
-            document.querySelectorAll(
-                ".js-vehicle-checklist-reject"
-            ).forEach(function (button) {
-                button.addEventListener("click", resetPosition);
+            document.addEventListener("click", function (event) {
+                if (event.target.closest(".js-vehicle-checklist-reject")) resetPosition();
             });
 
             handle.addEventListener("pointerdown", function (event) {
@@ -1721,55 +1719,50 @@ document.addEventListener("DOMContentLoaded", function () {
             "vehicleRejectCancel"
         );
 
-    document.querySelectorAll(
-        ".js-vehicle-checklist-reject"
-    ).forEach(function (button) {
-        button.addEventListener(
-            "click",
-            function () {
-                if (
-                    !vehicleRejectModal
-                    || !vehicleRejectForm
-                ) {
-                    return;
-                }
+    document.addEventListener("click", function (event) {
+        const button = event.target.closest(".js-vehicle-checklist-reject");
+        if (!button) return;
+        if (
+            !vehicleRejectModal
+            || !vehicleRejectForm
+        ) {
+            return;
+        }
 
-                const resultIndex =
-                    button.dataset.resultIndex;
+        const resultIndex =
+            button.dataset.resultIndex;
 
-                vehicleRejectForm.action =
-                    "/vehicle/checklist-results/"
-                    + resultIndex
-                    + "/reject";
+        vehicleRejectForm.action =
+            "/vehicle/checklist-results/"
+            + resultIndex
+            + "/reject";
 
-                let approvalIndexField = vehicleRejectForm.querySelector(
-                    'input[name="approval_index"]'
-                );
-
-                if (!approvalIndexField) {
-                    approvalIndexField = document.createElement("input");
-                    approvalIndexField.type = "hidden";
-                    approvalIndexField.name = "approval_index";
-                    vehicleRejectForm.appendChild(approvalIndexField);
-                }
-
-                const approvalIndex = button.dataset.approvalIndex;
-                approvalIndexField.value = approvalIndex ?? "";
-                approvalIndexField.disabled = approvalIndex === undefined;
-
-                if (vehicleRejectReason) {
-                    vehicleRejectReason.value = "";
-                }
-
-                vehicleRejectModal.classList.remove(
-                    "is-hidden"
-                );
-
-                if (vehicleRejectReason) {
-                    vehicleRejectReason.focus();
-                }
-            }
+        let approvalIndexField = vehicleRejectForm.querySelector(
+            'input[name="approval_index"]'
         );
+
+        if (!approvalIndexField) {
+            approvalIndexField = document.createElement("input");
+            approvalIndexField.type = "hidden";
+            approvalIndexField.name = "approval_index";
+            vehicleRejectForm.appendChild(approvalIndexField);
+        }
+
+        const approvalIndex = button.dataset.approvalIndex;
+        approvalIndexField.value = approvalIndex ?? "";
+        approvalIndexField.disabled = approvalIndex === undefined;
+
+        if (vehicleRejectReason) {
+            vehicleRejectReason.value = "";
+        }
+
+        vehicleRejectModal.classList.remove(
+            "is-hidden"
+        );
+
+        if (vehicleRejectReason) {
+            vehicleRejectReason.focus();
+        }
     });
 
     if (vehicleRejectCancel) {

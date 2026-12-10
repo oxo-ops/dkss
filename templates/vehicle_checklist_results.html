@@ -531,6 +531,11 @@
                         if approval_ns.index < ns.target_result.approvals|length
                         else none %}
 
+                    {% if display_mode == "day_list" %}
+                    <div data-month-approval="{{ ns.target_result.index }}"
+                         data-slot="{{ approval_ns.index }}"
+                         data-stamped="{{ 1 if approval and (approval.get('approved_by') or approval.get('approved_by_username')) else 0 }}">
+                    {% endif %}
                     {% set approval_allow_general = item.get("approval_allow_general", false) %}
 
                     {% if approval and "allow_general" in approval %}
@@ -640,6 +645,8 @@
                     {% endif %}
 
                     {% endif %}
+
+                    {% if display_mode == "day_list" %}</div>{% endif %}
 
                     {% else %}
                     -
